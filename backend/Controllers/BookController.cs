@@ -13,7 +13,8 @@ public class BookController(BookstoreContext context) : ControllerBase
     public async Task<IActionResult> GetBooks(
         [FromQuery] int pageSize = 5,
         [FromQuery] int pageNum = 1,
-        [FromQuery] string sortBy = "title")
+        [FromQuery] string sortBy = "title",
+        [FromQuery] string? category = null)
     {
         if (pageSize < 1)
         {
@@ -26,6 +27,11 @@ public class BookController(BookstoreContext context) : ControllerBase
         }
 
         IQueryable<Book> query = context.Books;
+
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            query = query.Where(b => b.Classification == category);
+        }
 
         if (string.Equals(sortBy, "numPages", StringComparison.OrdinalIgnoreCase))
         {
@@ -41,13 +47,25 @@ public class BookController(BookstoreContext context) : ControllerBase
         }
 
         var skip = (pageNum - 1) * pageSize;
+
+        var totalCount = await query.CountAsync();
         var books = await query
             .Skip(skip)
             .Take(pageSize)
             .ToListAsync();
 
-        var totalCount = await context.Books.CountAsync();
-
         return Ok(new { books, totalCount });
+    }
+
+    [HttpGet("categories")]
+    public IActionResult GetCategories()
+    {
+        var categories = context.Books
+            .Select(b => b.Classification)
+            .Distinct()
+            .OrderBy(c => c)
+            .ToList();
+
+        return Ok(categories);
     }
 }

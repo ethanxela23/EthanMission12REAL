@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+// @ts-expect-error Bootstrap JS has no bundled TypeScript declarations in this project
+import { Tooltip } from 'bootstrap';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import CartSummary from './CartSummary';
+import { useCart } from '../context/CartContext';
 
 interface Book {
   bookId: number;
@@ -12,22 +16,61 @@ interface Book {
 }
 
 function BookList() {
+  const { addToCart, setLastPage, lastPage } = useCart();
+
   const [books, setBooks] = useState<Book[]>([]);
   const [pageSize, setPageSize] = useState(5);
-  const [pageNum, setPageNum] = useState(1);
+  const [pageNum, setPageNum] = useState<number>(
+    () => lastPage?.pageNum ?? 1
+  );
+  const [selectedCategory, setSelectedCategory] = useState<string>(
+    () => lastPage?.category ?? ''
+  );
+  const [categories, setCategories] = useState<string[]>([]);
   const [totalItems, setTotalItems] = useState(0);
   const [sortBy, setSortBy] = useState('title');
 
+  const [toastMessage, setToastMessage] = useState<string>('');
+  const [toastVisible, setToastVisible] = useState(false);
+
+  const bookTableRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    fetch(
-      `http://localhost:5000/api/book?pageSize=${pageSize}&pageNum=${pageNum}&sortBy=${sortBy}`
-    )
+    const root = bookTableRef.current;
+    if (!root) return;
+
+    const tooltipTriggerList = root.querySelectorAll<HTMLElement>(
+      '[data-bs-toggle="tooltip"]'
+    );
+    const instances = [...tooltipTriggerList].map((el) => new Tooltip(el));
+
+    return () => {
+      for (const t of instances) {
+        t.dispose();
+      }
+    };
+  }, [books]);
+
+  useEffect(() => {
+    const categoriesUrl = 'http://localhost:5000/api/book/categories';
+    fetch(categoriesUrl)
+      .then((res) => res.json())
+      .then((data) => setCategories(data));
+  }, []);
+
+  useEffect(() => {
+    const baseUrl = `http://localhost:5000/api/book?pageSize=${pageSize}&pageNum=${pageNum}&sortBy=${sortBy}`;
+    const url = selectedCategory
+      ? `${baseUrl}&category=${encodeURIComponent(selectedCategory)}`
+      : baseUrl;
+
+    fetch(url)
       .then((res) => res.json())
       .then((data) => {
         setBooks(data.books);
         setTotalItems(data.totalCount);
       });
-  }, [pageSize, pageNum, sortBy]);
+  }, [pageSize, pageNum, sortBy, selectedCategory]);
 
   const totalPages = useMemo(
     () => Math.max(1, Math.ceil(totalItems / pageSize)),
@@ -39,18 +82,37 @@ function BookList() {
     setPageNum(1);
   };
 
+  const handleAddToCart = (book: Book) => {
+    addToCart({ bookId: book.bookId, title: book.title, price: book.price });
+    setLastPage(pageNum, selectedCategory);
+
+    setToastMessage(`Added "${book.title}" to cart.`);
+    setToastVisible(true);
+
+    window.setTimeout(() => {
+      setToastVisible(false);
+    }, 2500);
+  };
+
   return (
     <div className="container py-4">
-      <h1 className="mb-3">Bookstore</h1>
+      <div className="row align-items-end mb-3">
+        <div className="col-12 col-md-8">
+          <h1 className="mb-2 mb-md-0">Bookstore</h1>
+        </div>
+        <div className="col-12 col-md-4">
+          <CartSummary />
+        </div>
+      </div>
 
-      <div className="d-flex justify-content-between align-items-center mb-3">
-        <div>
+      <div className="row g-3 mb-3">
+        <div className="col-12 col-md-4">
           <label htmlFor="pageSizeSelect" className="form-label me-2 mb-0">
             Page size:
           </label>
           <select
             id="pageSizeSelect"
-            className="form-select d-inline-block w-auto"
+            className="form-select"
             value={pageSize}
             onChange={(e) => {
               setPageSize(Number(e.target.value));
@@ -62,9 +124,59 @@ function BookList() {
             <option value={25}>25</option>
           </select>
         </div>
+
+        <div className="col-12 col-md-4">
+          <label htmlFor="categorySelect" className="form-label me-2 mb-0">
+            Category:
+          </label>
+          <select
+            id="categorySelect"
+            className="form-select"
+            value={selectedCategory}
+            onChange={(e) => {
+              setSelectedCategory(e.target.value);
+              setPageNum(1);
+            }}
+          >
+            <option value="">All Categories</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
-      <div className="table-responsive">
+      <div
+        className="toast-container position-fixed top-0 end-0 p-3"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        <div
+          className={`toast align-items-center text-bg-primary border-0 ${
+            toastVisible ? 'show' : ''
+          }`}
+          role="alert"
+          aria-live="assertive"
+          aria-atomic="true"
+          style={{ display: toastVisible ? 'block' : 'none' }}
+        >
+          <div className="d-flex">
+            <div className="toast-body">{toastMessage}</div>
+            <button
+              type="button"
+              className="btn-close btn-close-white me-2 m-auto"
+              aria-label="Close"
+              onClick={() => {
+                setToastVisible(false);
+              }}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div ref={bookTableRef} className="table-responsive">
         <table className="table table-striped table-bordered align-middle">
           <thead className="table-light">
             <tr>
@@ -90,6 +202,7 @@ function BookList() {
                 Num Pages {sortBy === 'numPages' ? '↑' : ''}
               </th>
               <th>Price</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -103,6 +216,17 @@ function BookList() {
                 <td>{book.classification}</td>
                 <td>{book.numPages}</td>
                 <td>${book.price.toFixed(2)}</td>
+                <td className="text-end">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-success"
+                    data-bs-toggle="tooltip"
+                    data-bs-title="Add this book to your cart"
+                    onClick={() => handleAddToCart(book)}
+                  >
+                    Add to Cart
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>

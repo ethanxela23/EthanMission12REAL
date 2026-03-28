@@ -1,214 +1,249 @@
-# 📚 Bookstore Web App — Project README
+# 📚 Mission 12 — Bookstore Web App (Full Featured)
 
-## Project Overview
+## Built On Top Of Mission 11
+This project extends the Mission 11 bookstore. Mission 11 had:
+- ASP.NET Core Web API (.NET 8) backend
+- React + Vite + TypeScript frontend
+- SQLite database (`Bookstore.sqlite`)
+- Bootstrap styling
+- Paginated, sortable book list
 
-A full-stack online bookstore application built with:
-- **Backend:** ASP.NET Core Web API (.NET 8) with controllers
+---
+
+## Tech Stack
+- **Backend:** ASP.NET Core Web API (.NET 8), Entity Framework Core (SQLite)
 - **Frontend:** React + Vite + TypeScript
-- **Database:** SQLite (`Bookstore.sqlite` — already downloaded, place in `/backend`)
-- **Styling:** Bootstrap
-- **ORM:** Entity Framework Core (Sqlite)
-
-This app displays a paginated, sortable list of books from a prepopulated SQLite database.
+- **Styling:** Bootstrap 5
+- **Database:** SQLite (`Bookstore.sqlite`)
 
 ---
 
 ## Folder Structure
 
 ```
-Mission12/
-├── backend/           ← ASP.NET Core Web API
+EthanMission12/
+├── backend/
 │   ├── Models/
-│   │   └── Book.cs               ← POCO model matching DB schema
+│   │   ├── Book.cs
+│   │   └── CartItem.cs             ← NEW: cart item model
 │   ├── Data/
-│   │   └── BookstoreContext.cs   ← EF Core DbContext
+│   │   └── BookstoreContext.cs
 │   ├── Controllers/
-│   │   └── BookController.cs     ← GET endpoint with pagination + sorting
-│   ├── Bookstore.sqlite          ← SQLite database file (place here)
-│   ├── appsettings.json          ← DB connection string goes here
-│   └── Program.cs                ← CORS + DbContext registration
+│   │   ├── BookController.cs       ← UPDATED: add category filter
+│   │   └── CartController.cs       ← NEW: cart CRUD endpoints
+│   ├── Bookstore.sqlite
+│   ├── appsettings.json
+│   └── Program.cs
 │
-├── frontend/          ← React + Vite + TypeScript
+├── frontend/
 │   ├── src/
 │   │   ├── components/
-│   │   │   └── BookList.tsx      ← Main component: table, pagination, sort
-│   │   ├── App.tsx               ← Mounts BookList component
+│   │   │   ├── BookList.tsx         ← UPDATED: category filter, cart summary, Bootstrap grid
+│   │   │   ├── CartPage.tsx         ← NEW: full cart page
+│   │   │   └── CartSummary.tsx      ← NEW: summary widget shown on book list page
+│   │   ├── context/
+│   │   │   └── CartContext.tsx      ← NEW: React context for session cart state
+│   │   ├── App.tsx                  ← UPDATED: routing between BookList and CartPage
 │   │   └── main.tsx
 │   └── package.json
 │
-└── README.md
+└── MISSION12_README.md
 ```
 
 ---
 
 ## Database Schema
 
-The SQLite database has a table called `Books` with the following columns. **The C# model must match these exactly:**
+### Books Table (unchanged from Mission 11)
+| Column         | Type    | Required |
+|----------------|---------|----------|
+| BookId         | int     | ✅ (PK)  |
+| Title          | string  | ✅       |
+| Author         | string  | ✅       |
+| Publisher      | string  | ✅       |
+| ISBN           | string  | ✅       |
+| Classification | string  | ✅       |
+| NumPages       | int     | ✅       |
+| Price          | decimal | ✅       |
 
-| Column       | Type    | Required |
-|--------------|---------|----------|
-| BookId       | int     | ✅ (PK)  |
-| Title        | string  | ✅       |
-| Author       | string  | ✅       |
-| Publisher    | string  | ✅       |
-| ISBN         | string  | ✅       |
-| Classification | string | ✅      |
-| NumPages     | int     | ✅       |
-| Price        | decimal | ✅       |
+> The `Classification` column is what we use for category filtering (e.g. "Biography", "Self-Help", "Fiction").
 
 ---
 
-## Backend Setup Instructions
+## New Features to Build (Mission 12)
 
-### 1. Initialize the project
-```bash
-cd Mission12
-mkdir backend
-cd backend
-dotnet new webapi --use-controllers -f net8.0
-```
+### 1. Category Filter
+- Backend `GET /api/book` must accept an optional `category` query param
+- If provided, filter results: `.Where(b => b.Classification == category)`
+- Frontend fetches the distinct list of categories from a new endpoint: `GET /api/book/categories`
+- Display category filter buttons or a dropdown in the UI
+- Changing category resets `pageNum` to 1
+- Page count adjusts based on filtered total
 
-### 2. Install EF Core SQLite
-```bash
-dotnet add package Microsoft.EntityFrameworkCore.Sqlite
-```
-
-### 3. Place the database
-Copy `Bookstore.sqlite` into the `/backend` folder.
-
-### 4. Add connection string to `appsettings.json`
-```json
-"ConnectionStrings": {
-  "BookstoreConnection": "Data Source=Bookstore.sqlite"
-}
-```
-
-### 5. Create the Book model (`Models/Book.cs`)
-- Must match the DB columns above exactly (including casing)
-- Use `BookId` as the primary key
-
-### 6. Create the DbContext (`Data/BookstoreContext.cs`)
-- Inherit from `DbContext`
-- Define `DbSet<Book> Books`
-
-### 7. Register in `Program.cs`
-- Register DbContext with `AddDbContext` using the SQLite connection string
-- Configure CORS to allow `http://localhost:3000` (the React dev server)
-
-### 8. Create the API Controller (`Controllers/BookController.cs`)
-- Inject `BookstoreContext` via constructor
-- Implement a `GET` endpoint at `/api/book` that accepts:
-  - `pageSize` (int) — number of books per page
-  - `pageNum` (int) — current page number
-  - `sortBy` (string, optional) — sort field, default is `Title`
-- Pagination logic:
-  ```csharp
-  var skip = (pageNum - 1) * pageSize;
-  var books = context.Books
-      .OrderBy(b => b.Title)   // sortable
-      .Skip(skip)
-      .Take(pageSize)
-      .ToList();
-  var totalCount = context.Books.Count();
-  return Ok(new { books, totalCount });
+### 2. Shopping Cart (Session-Persisted via React Context)
+- Use React Context (`CartContext.tsx`) to hold cart state in memory for the session
+- Cart state shape:
+  ```ts
+  interface CartItem {
+    bookId: number;
+    title: string;
+    price: number;
+    quantity: number;
+  }
+  interface CartState {
+    items: CartItem[];
+  }
   ```
+- "Add to Cart" button on each book row in `BookList.tsx`
+  - If book already in cart, increment quantity
+  - If new, add with quantity: 1
+- Cart displays: Title, Price, Quantity, Subtotal (price × quantity), and Grand Total
+
+### 3. Cart Page (`CartPage.tsx`)
+- Shows full cart with all fields: Title, Price, Quantity, Subtotal, Total
+- "Continue Shopping" button returns user to the **exact page and category** they were on when they added an item
+  - Store `{ pageNum, category }` in context when "Add to Cart" is clicked
+- Allow removing items from cart
+
+### 4. Cart Summary on Book List Page (`CartSummary.tsx`)
+- Small summary widget always visible on the book list page
+- Shows: number of items in cart and total price
+- Clicking it navigates to the cart page
+
+### 5. Routing
+Install React Router:
+```bash
+npm install react-router-dom
+```
+Routes:
+- `/` → `BookList` (with `CartSummary`)
+- `/cart` → `CartPage`
+
+In `App.tsx`:
+```tsx
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+<BrowserRouter>
+  <Routes>
+    <Route path="/" element={<BookList />} />
+    <Route path="/cart" element={<CartPage />} />
+  </Routes>
+</BrowserRouter>
+```
 
 ---
 
-## Frontend Setup Instructions
+## Backend Changes
 
-### 1. Initialize the project
-```bash
-cd Mission12
-npm create vite@latest frontend -- --template react-ts
-cd frontend
-npm install
-npm install bootstrap
-```
+### Updated `GET /api/book`
+Accept an additional optional `category` query param:
+```csharp
+[HttpGet]
+public IActionResult GetBooks(int pageSize = 5, int pageNum = 1, string sortBy = "title", string? category = null)
+{
+    var query = context.Books.AsQueryable();
 
-### 2. Import Bootstrap in `main.tsx`
-```ts
-import 'bootstrap/dist/css/bootstrap.min.css';
-```
+    if (!string.IsNullOrEmpty(category))
+        query = query.Where(b => b.Classification == category);
 
-### 3. TypeScript Interface
-Define a `Book` interface matching the backend JSON keys exactly:
-```ts
-interface Book {
-  bookId: number;
-  title: string;
-  author: string;
-  publisher: string;
-  isbn: string;
-  classification: string;
-  numPages: number;
-  price: number;
+    var totalCount = query.Count();
+
+    var books = query
+        .OrderBy(b => b.Title)
+        .Skip((pageNum - 1) * pageSize)
+        .Take(pageSize)
+        .ToList();
+
+    return Ok(new { books, totalCount });
 }
 ```
 
-### 4. BookList Component (`src/components/BookList.tsx`)
-Use the following state hooks:
+### New `GET /api/book/categories`
+```csharp
+[HttpGet("categories")]
+public IActionResult GetCategories()
+{
+    var categories = context.Books
+        .Select(b => b.Classification)
+        .Distinct()
+        .OrderBy(c => c)
+        .ToList();
+    return Ok(categories);
+}
+```
+
+---
+
+## Frontend State
+
+### CartContext (`src/context/CartContext.tsx`)
+```ts
+// Provides: cart items, addToCart, removeFromCart, lastPage info
+// lastPage: { pageNum: number, category: string } — set when "Add to Cart" is clicked
+```
+
+### BookList State Hooks
 ```ts
 const [books, setBooks] = useState<Book[]>([]);
 const [pageSize, setPageSize] = useState(5);
 const [pageNum, setPageNum] = useState(1);
 const [totalItems, setTotalItems] = useState(0);
 const [sortBy, setSortBy] = useState('title');
+const [selectedCategory, setSelectedCategory] = useState('');
+const [categories, setCategories] = useState<string[]>([]);
 ```
 
-Use `useEffect` to fetch from the backend:
+### Fetch with Category
 ```ts
-useEffect(() => {
-  fetch(`http://localhost:5000/api/book?pageSize=${pageSize}&pageNum=${pageNum}&sortBy=${sortBy}`)
-    .then(res => res.json())
-    .then(data => {
-      setBooks(data.books);
-      setTotalItems(data.totalCount);
-    });
-}, [pageSize, pageNum, sortBy]);
+fetch(`http://localhost:5000/api/book?pageSize=${pageSize}&pageNum=${pageNum}&sortBy=${sortBy}&category=${selectedCategory}`)
 ```
 
-### 5. UI Features to implement
-- **Bootstrap table** displaying all book fields
-- **Pagination buttons** — generate using `Array.from({ length: totalPages }, (_, i) => i + 1)`; disable the current page button
-- **Page size dropdown** — options: 5, 10, 25; changing it resets `pageNum` to 1
-- **Sort by Title** — a button or column header click that sets `sortBy` to `'title'`
+---
 
-### 6. Mount in `App.tsx`
-```tsx
-import BookList from './components/BookList';
-function App() {
-  return <BookList />;
-}
-```
+## Bootstrap Requirements
+
+Use Bootstrap Grid (`container`, `row`, `col-*`) to lay out the page properly.
+
+**Two NEW Bootstrap features (never done in class — pick two):**
+Suggestions (pick any two and note them in your Learning Suite comment):
+1. **Bootstrap Badges** — show item count on the cart button (`<span class="badge bg-danger">3</span>`)
+2. **Bootstrap Offcanvas** — slide-out cart panel instead of separate page
+3. **Bootstrap Toast** — pop-up notification when item is added to cart
+4. **Bootstrap Accordion** — collapsible category filter list
+5. **Bootstrap Progress Bar** — show how full the cart is
+6. **Bootstrap Tooltips** — hover tips on buttons
+
+> ⚠️ **Learning Suite Comment Required:** When submitting, add a comment naming which two Bootstrap features you used and where to find them in the code.
 
 ---
 
 ## Running the App
 
-### Start backend:
+### Backend
 ```bash
 cd backend
 dotnet run
+# Runs on http://localhost:5000
 ```
-Backend runs on `http://localhost:5000` (or check the console for the port).
 
-### Start frontend:
+### Frontend
 ```bash
 cd frontend
 npm run dev
+# Runs on http://localhost:3000
 ```
-Frontend runs on `http://localhost:3000`.
 
 ---
 
 ## Key Requirements Checklist
 
-- [ ] Book model matches DB schema exactly
-- [ ] All fields are required (no nullable unless DB allows it)
-- [ ] GET endpoint returns both `books` list and `totalCount`
-- [ ] Pagination works (5 books per page by default)
-- [ ] User can change page size (dropdown)
-- [ ] User can sort by title
-- [ ] Styled with Bootstrap
-- [ ] `BookList` component added to `App.tsx`
+- [ ] Category filter buttons/dropdown on book list page
+- [ ] Page numbers adjust based on selected category
+- [ ] "Add to Cart" button on each book row
+- [ ] Cart persists for session duration via React Context
+- [ ] Cart shows: quantity, price, subtotal, total
+- [ ] "Continue Shopping" returns to exact page + category user left off on
+- [ ] Cart summary visible on book list page
+- [ ] Full cart page at `/cart` route
+- [ ] Bootstrap Grid used for layout
+- [ ] Two new Bootstrap features used (and noted in Learning Suite comment)
+- [ ] Public GitHub repo submitted
